@@ -1,0 +1,22 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*api-key*
+*.pem
+*.key
+
+# Runtime state, downloaded models and distributions
+*.log
+*.pid
+/models/
+/llama-*/
+/cudart-llama-*/
+/hf-cli-install.sh
+*.gguf
+*.tar.gz
+
+# Local config and OS files
+opencode.json
+opencode.local.json
+.DS_Store

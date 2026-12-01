@@ -1,0 +1,174 @@
+# RunPod GGUF OpenAI API
+
+Deploy Hugging Face GGUF models on a RunPod GPU Pod with `llama.cpp`. The Pod serves an OpenAI-compatible API for OpenCode, the OpenAI SDK, and `curl`.
+
+**Default:** [Qwen3.8-27B GGUF](https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF), Q4_K_M. Other compatible Hugging Face GGUF repositories are supported.
+
+## Requirements
+
+- RunPod GPU Pod with NVIDIA runtime, SSH access, and disk space for the model and runtime.
+- Exposed `8000/http` port for the public proxy, or SSH access for a private tunnel.
+- A GGUF model supported by the selected `llama.cpp` release. This script does not convert safetensors.
+- For gated Hugging Face models, a token with repository access.
+
+Mount a RunPod Network Volume at `/workspace` if model files must persist beyond the Pod's container disk lifecycle. Storage persistence and Pod billing are controlled by RunPod.
+
+## Quick start
+
+Copy the setup script to the Pod over SSH:
+
+```bash
+./push_runpod_script.sh <SSH_HOST> <SSH_PORT> [SSH_KEY]
+```
+
+Or copy `setup_runpod_gguf.sh` to `/workspace` using another method. Then run in the Pod terminal:
+
+```bash
+chmod +x /workspace/setup_runpod_gguf.sh
+/workspace/setup_runpod_gguf.sh setup
+```
+
+Defaults: Qwen3.8-27B Q4_K_M, its Q8_0 multimodal projector, 262144-token context, and API port 8000. Memory use depends on context, concurrency, quantization, and GPU; reduce `CTX_SIZE` if needed.
+
+The server creates a random API key at `/workspace/llama-api-key` with restrictive permissions. It does not print the key. Retrieve it over SSH; never put it in a public URL or commit it.
+
+## Use another Hugging Face GGUF
+
+```bash
+HF_REPO="owner/repository-GGUF" \
+HF_MODEL_FILE="model-Q4_K_M.gguf" \
+MODEL_ALIAS="my-model" \
+CTX_SIZE=32768 \
+/workspace/setup_runpod_gguf.sh setup
+```
+
+For split GGUF models, set the first shard as `HF_MODEL_FILE` and list the rest in `HF_EXTRA_FILES`:
+
+```bash
+HF_REPO="owner/repository-GGUF" \
+HF_MODEL_FILE="model-00001-of-00002.gguf" \
+HF_EXTRA_FILES="model-00002-of-00002.gguf" \
+/workspace/setup_runpod_gguf.sh setup
+```
+
+For multimodal models set `HF_MMPROJ_FILE`; use `HF_MMPROJ_FILE=none` for text-only models when needed. For gated repos, export `HF_TOKEN` before setup. `HF_REVISION` can pin a branch, tag, or commit. The script auto-selects files only for its Qwen3.8 and legacy Inkling defaults; other repos need `HF_MODEL_FILE`.
+
+```bash
+/workspace/setup_runpod_gguf.sh --help
+```
+
+## API access
+
+With `PUBLIC_HTTP=1` (default), expose port `8000/http`. RunPod proxy URLs follow this pattern:
+
+```text
+https://<POD_ID>-8000.proxy.runpod.net/v1
+```
+
+Send the API key as a Bearer token:
+
+```bash
+export BASE_URL="https://<POD_ID>-8000.proxy.runpod.net/v1"
+export LLAMA_API_KEY="<retrieve-over-SSH>"
+
+curl "$BASE_URL/models" -H "Authorization: Bearer $LLAMA_API_KEY"
+curl "$BASE_URL/chat/completions" \
+  -H "Authorization: Bearer $LLAMA_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen3.8-27b","messages":[{"role":"user","content":"Hello"}],"max_tokens":256}'
+```
+
+OpenAI Python SDK:
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(base_url=os.environ["BASE_URL"], api_key=os.environ["LLAMA_API_KEY"])
+response = client.chat.completions.create(
+    model="qwen3.8-27b",
+    messages=[{"role": "user", "content": "Hello"}],
+    max_tokens=128,
+)
+print(response.choices[0].message.content)
+```
+
+The public proxy is internet-accessible. Protect the API key and stop the Pod when unused. For SSH-only access, start with `PUBLIC_HTTP=0` and create a tunnel from your PC:
+
+```bash
+ssh -N -L 18000:127.0.0.1:8000 -i ~/.ssh/id_ed25519 -p <SSH_PORT> root@<SSH_HOST>
+```
+
+Use `http://127.0.0.1:18000/v1` as the base URL while the tunnel runs.
+
+## OpenCode
+
+Copy `opencode.example.json` into your OpenCode config. Replace `<POD_ID>` and set `LLAMA_API_KEY` in OpenCode's environment. The example alias is `qwen3.8-27b`; update `modelID` and model selection when using a different `MODEL_ALIAS`.
+
+Qwen3.8 accepts reasoning effort `low`, `medium`, or `xhigh`; the example offers only these levels and defaults to `xhigh`. Other models may differ.
+
+## Server commands and options
+
+```bash
+/workspace/setup_runpod_gguf.sh status
+/workspace/setup_runpod_gguf.sh stop
+/workspace/setup_runpod_gguf.sh start
+```
+
+When restarting a non-default model, provide the same model environment variables used during setup. Important variables include `HF_REPO`, `HF_MODEL_FILE`, `HF_EXTRA_FILES`, `HF_MMPROJ_FILE`, `HF_REVISION`, `MODEL_ALIAS`, `QUANT`, `CTX_SIZE`, `UBATCH_SIZE`, `PORT`, `HOST`, `PUBLIC_HTTP`, `WORKSPACE`, and `LLAMA_VERSION`. Run `--help` for defaults.
+
+## License and model terms
+
+Repository scripts and documentation are MIT licensed. Model files, Hugging Face repositories, RunPod, CUDA, and llama.cpp have separate terms; review them before use or redistribution.
+
+---
+
+# Bahasa Indonesia
+
+Deploy model GGUF Hugging Face di RunPod GPU Pod dengan `llama.cpp`. Pod menyediakan API kompatibel OpenAI untuk OpenCode, OpenAI SDK, dan `curl`.
+
+**Default:** [Qwen3.8-27B GGUF](https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF), quant Q4_K_M. Repo Hugging Face lain yang berisi GGUF kompatibel juga didukung.
+
+## Persyaratan dan instalasi
+
+- RunPod GPU Pod dengan NVIDIA runtime, SSH, serta ruang disk yang cukup.
+- Ekspos port `8000/http` untuk proxy publik atau gunakan SSH tunnel untuk akses privat.
+- Model harus berformat GGUF dan didukung oleh versi `llama.cpp`; skrip tidak mengonversi safetensors.
+- Untuk repo gated, gunakan token Hugging Face dengan akses ke repo.
+
+Pasang Network Volume di `/workspace` jika file model harus tetap ada melampaui siklus container disk Pod. Persistensi dan biaya storage/Pod mengikuti pengaturan RunPod.
+
+Salin skrip menggunakan SSH:
+
+```bash
+./push_runpod_script.sh <SSH_HOST> <SSH_PORT> [SSH_KEY]
+```
+
+Atau salin `setup_runpod_gguf.sh` ke `/workspace`, lalu jalankan di terminal Pod:
+
+```bash
+chmod +x /workspace/setup_runpod_gguf.sh
+/workspace/setup_runpod_gguf.sh setup
+```
+
+Default-nya Qwen3.8-27B Q4_K_M beserta projector multimodal Q8_0, context 262144 token, dan API port 8000. Pemakaian memori bergantung pada context, concurrency, quantization, dan GPU; turunkan `CTX_SIZE` bila perlu.
+
+API key acak dibuat di `/workspace/llama-api-key` dengan izin terbatas dan tidak dicetak. Ambil melalui SSH; jangan masukkan ke URL publik atau commit.
+
+## Mengganti model
+
+Set `HF_REPO` dan `HF_MODEL_FILE` seperti contoh di bagian bahasa Inggris. Untuk model shard, isi `HF_EXTRA_FILES`; untuk multimodal isi `HF_MMPROJ_FILE`. Repo gated membutuhkan `HF_TOKEN`; `HF_REVISION` dapat mengunci branch/tag/commit. Nama file otomatis hanya dipilih untuk default Qwen3.8 dan Inkling lama; repo lain harus mengisi `HF_MODEL_FILE`.
+
+## Akses API dan OpenCode
+
+Dengan `PUBLIC_HTTP=1` (default), ekspos port `8000/http`; format URL `https://<POD_ID>-8000.proxy.runpod.net/v1`. Kirim API key melalui header Bearer. Contoh `curl` dan OpenAI SDK tersedia di bagian bahasa Inggris.
+
+Untuk akses privat, jalankan server dengan `PUBLIC_HTTP=0`, buat SSH tunnel dari PC, lalu gunakan `http://127.0.0.1:18000/v1` selama koneksi SSH aktif. Proxy publik dapat diakses dari internet, jadi jaga API key dan hentikan Pod saat tidak dipakai.
+
+Salin `opencode.example.json` ke konfigurasi OpenCode, ganti `<POD_ID>`, dan set environment variable `LLAMA_API_KEY`. Jika mengganti `MODEL_ALIAS`, samakan `modelID` dan model selection. Template Qwen3.8 menerima reasoning `low`, `medium`, atau `xhigh`; default contoh adalah `xhigh`.
+
+Perintah server: `status`, `stop`, dan `start`. Saat `start` untuk model non-default, isi kembali environment variable model yang digunakan saat setup. Jalankan `--help` untuk daftar dan default parameter.
+
+## Lisensi
+
+Skrip dan dokumentasi repo ini berlisensi MIT. File model, repo Hugging Face, RunPod, CUDA, dan llama.cpp memiliki ketentuan terpisah; tinjau sebelum digunakan atau dibagikan.
