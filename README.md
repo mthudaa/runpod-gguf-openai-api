@@ -30,7 +30,19 @@ chmod +x /workspace/setup_runpod_gguf.sh
 
 Defaults: Qwen3.8-27B Q4_K_M, its Q8_0 multimodal projector, 262144-token context, and API port 8000. Memory use depends on context, concurrency, quantization, and GPU; reduce `CTX_SIZE` if needed.
 
-The server creates a random API key at `/workspace/llama-api-key` with restrictive permissions. It does not print the key. Retrieve it over SSH; never put it in a public URL or commit it.
+Each user gets their own random API key when they run setup; it is stored inside their Pod at `/workspace/llama-api-key` with restrictive permissions. The key is not printed during setup. To retrieve it, open the Pod's **Web terminal** in RunPod and run:
+
+```bash
+cat /workspace/llama-api-key
+```
+
+Alternatively, from your PC, use the SSH host and port shown under **Connect → SSH over exposed TCP**:
+
+```bash
+ssh -i ~/.ssh/id_ed25519 -p <SSH_PORT> root@<SSH_HOST> 'cat /workspace/llama-api-key'
+```
+
+Copy the resulting value into the client as its API key, or export it in the shell that starts the client with `export LLAMA_API_KEY="<paste-key-here>"`. Never put the key in a URL, share it, or commit it. Restarting the server keeps the existing key as long as the file remains on the Pod's workspace volume.
 
 ## Use another Hugging Face GGUF
 
@@ -153,7 +165,19 @@ chmod +x /workspace/setup_runpod_gguf.sh
 
 Default-nya Qwen3.8-27B Q4_K_M beserta projector multimodal Q8_0, context 262144 token, dan API port 8000. Pemakaian memori bergantung pada context, concurrency, quantization, dan GPU; turunkan `CTX_SIZE` bila perlu.
 
-API key acak dibuat di `/workspace/llama-api-key` dengan izin terbatas dan tidak dicetak. Ambil melalui SSH; jangan masukkan ke URL publik atau commit.
+Setiap pengguna mendapat API key acak miliknya sendiri saat menjalankan setup. Key disimpan di Pod pada `/workspace/llama-api-key` dengan izin terbatas dan tidak dicetak. Untuk mengambilnya, buka **Web terminal** Pod di RunPod lalu jalankan:
+
+```bash
+cat /workspace/llama-api-key
+```
+
+Atau dari PC, gunakan host dan port pada **Connect → SSH over exposed TCP**:
+
+```bash
+ssh -i ~/.ssh/id_ed25519 -p <SSH_PORT> root@<SSH_HOST> 'cat /workspace/llama-api-key'
+```
+
+Masukkan nilai yang muncul ke client sebagai API key, atau set `LLAMA_API_KEY` di terminal tempat client dijalankan. Jangan taruh key di URL, bagikan, atau commit. Restart server mempertahankan key selama file masih ada di workspace Pod.
 
 ## Mengganti model
 
