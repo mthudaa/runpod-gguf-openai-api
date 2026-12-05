@@ -5,7 +5,7 @@ set -Eeuo pipefail
 # Run this from a RunPod GPU image with an NVIDIA runtime attached.
 
 WORKSPACE="${WORKSPACE:-/workspace}"
-LLAMA_VERSION="${LLAMA_VERSION:-b12774}"
+LLAMA_VERSION="${LLAMA_VERSION:-b12973}"
 LLAMA_CPP_DIR="$WORKSPACE/llama-$LLAMA_VERSION"
 CUDA_RUNTIME_DIR="$WORKSPACE/cudart-llama-$LLAMA_VERSION-bin-ubuntu-cuda-12.8-x64"
 PORT="${PORT:-8000}"
@@ -26,14 +26,15 @@ API_KEY_FILE="${API_KEY_FILE:-$WORKSPACE/llama-api-key}"
 LOG_FILE="${LOG_FILE:-$WORKSPACE/llama-server.log}"
 PID_FILE="${PID_FILE:-$WORKSPACE/llama-server.pid}"
 HF_CLI_BIN_DIR="$WORKSPACE/.hf-cli-bin"
-DEFAULT_HF_REPO="ggml-org/Qwen3.8-27B-GGUF"
+DEFAULT_HF_REPO="ggml-org/Qwen4-35B-A3B-GGUF"
+QWEN38_HF_REPO="ggml-org/Qwen3.8-27B-GGUF"
 LEGACY_HF_REPO="AtomicChat/Inkling-2-Mini-Uncensored-GGUF"
 HF_REPO="${HF_REPO:-$DEFAULT_HF_REPO}"
 HF_MODEL_FILE="${HF_MODEL_FILE:-}"
 HF_EXTRA_FILES="${HF_EXTRA_FILES:-}"
 HF_MMPROJ_FILE="${HF_MMPROJ_FILE:-}"
 HF_REVISION="${HF_REVISION:-main}"
-MODEL_ALIAS="${MODEL_ALIAS:-qwen3.8-27b}"
+MODEL_ALIAS="${MODEL_ALIAS:-qwen4-35b-a3b}"
 
 HF_REPO_SLUG="${HF_REPO//\//--}"
 DEFAULT_MODEL_DIR="$WORKSPACE/models/$HF_REPO_SLUG"
@@ -52,7 +53,7 @@ Pemakaian:
 
 Environment yang bisa diubah:
   WORKSPACE=/workspace   lokasi volume RunPod
-  HF_REPO=owner/repo      repo model Hugging Face; default Qwen3.8 GGUF
+  HF_REPO=owner/repo      repo model Hugging Face; default Qwen4 GGUF
   HF_MODEL_FILE=file.gguf file GGUF utama dari repo tersebut
   HF_EXTRA_FILES="..."   file GGUF tambahan, mis. shard lain (pisahkan spasi)
   HF_MMPROJ_FILE=file.gguf projector untuk model multimodal; opsional
@@ -60,15 +61,15 @@ Environment yang bisa diubah:
   HF_REVISION=main        branch, tag, atau commit HF yang dipakai
   MODEL_ALIAS=hf-model    nama API yang harus cocok dengan opencode.example.json
   MODEL_DIR=/workspace/models/... lokasi file model yang diunduh
-  QUANT=Q4_K_M            Q4_K_M, Q8_0, atau BF16 untuk repo Qwen default;
-                          Q4_K, IQ3_S, atau IQ2_M untuk repo Inkling lama
+  QUANT=Q4_K_M            Q4_K_M, Q4_K, atau Q8_0 untuk repo Qwen4 default;
+                          quant Qwen3.8 dan Inkling lama juga didukung
   PORT=8000              port API internal; tidak perlu diekspos untuk SSH tunnel
   HOST=127.0.0.1         bind lokal; gunakan 0.0.0.0 untuk URL publik RunPod
   PUBLIC_HTTP=1          default: bind 0.0.0.0; port HTTP harus diekspos
   PUBLIC_HTTP=0          bind ke 127.0.0.1 untuk SSH tunnel saja
-  CTX_SIZE=262144        default 256k, konteks native Qwen3.8
+  CTX_SIZE=262144        default 256k; model Qwen4 mendukung hingga 1M
   UBATCH_SIZE=256        micro-batch untuk menahan pemakaian VRAM konteks panjang
-  LLAMA_VERSION=b12774   rilis llama.cpp dengan dukungan Qwen3.8
+  LLAMA_VERSION=b12973   rilis llama.cpp dengan dukungan Qwen4
 
 Skrip ini menggunakan llama.cpp dan hanya menerima model dalam format GGUF.
 USAGE
@@ -87,6 +88,23 @@ resolve_model_settings() {
   if [[ -z "$HF_MODEL_FILE" ]]; then
     case "$HF_REPO" in
       "$DEFAULT_HF_REPO")
+        case "$QUANT" in
+          Q4_K_M)
+            HF_MODEL_FILE="Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
+            HF_EXTRA_FILES="Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf"
+            ;;
+          Q4_K)
+            HF_MODEL_FILE="Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf"
+            HF_EXTRA_FILES="Qwen4-35B-A3B-Q4_K-00002-of-00003.gguf Qwen4-35B-A3B-Q4_K-00003-of-00003.gguf"
+            ;;
+          Q8_0)
+            HF_MODEL_FILE="Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf"
+            HF_EXTRA_FILES="Qwen4-35B-A3B-Q8_0-00002-of-00003.gguf Qwen4-35B-A3B-Q8_0-00003-of-00003.gguf"
+            ;;
+          *) fail "QUANT harus Q4_K_M, Q4_K, atau Q8_0 untuk repo Qwen4 (nilai: $QUANT)." ;;
+        esac
+        ;;
+      "$QWEN38_HF_REPO")
         case "$QUANT" in
           Q4_K_M) HF_MODEL_FILE="Qwen3.8-27B-Q4_K_M.gguf" ;;
           Q8_0) HF_MODEL_FILE="Qwen3.8-27B-Q8_0.gguf" ;;
@@ -113,7 +131,8 @@ resolve_model_settings() {
     HF_MMPROJ_FILE=""
   elif [[ -z "$HF_MMPROJ_FILE" ]]; then
     case "$HF_REPO" in
-      "$DEFAULT_HF_REPO") HF_MMPROJ_FILE="mmproj-Qwen3.8-27B-Q8_0.gguf" ;;
+      "$DEFAULT_HF_REPO") HF_MMPROJ_FILE="mmproj-Qwen4-35B-A3B-Q8_0.gguf" ;;
+      "$QWEN38_HF_REPO") HF_MMPROJ_FILE="mmproj-Qwen3.8-27B-Q8_0.gguf" ;;
       "$LEGACY_HF_REPO") HF_MMPROJ_FILE="mmproj-Inkling-2-Mini-Uncensored-F16.gguf" ;;
     esac
   fi

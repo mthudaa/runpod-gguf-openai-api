@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "runpod/qwen3.8-27b",
+  "model": "runpod/qwen4-35b-a3b",
   "providers": {
     "runpod": {
       "name": "RunPod llama.cpp",
@@ -11,14 +11,14 @@
         "encoding": "none"
       },
       "models": {
-        "qwen3.8-27b": {
-          "name": "Qwen3.8-27B GGUF",
-          "modelID": "qwen3.8-27b",
+        "qwen4-35b-a3b": {
+          "name": "Qwen4-35B-A3B GGUF",
+          "modelID": "qwen4-35b-a3b",
           "settings": {"reasoningEffort": "xhigh"},
           "limit": {"context": 262144, "output": 8192},
           "capabilities": {
             "tools": true,
-            "reasoning": {"supported": true, "effort": ["low", "medium", "xhigh"]},
+            "reasoning": {"supported": true, "effort": ["off", "low", "high", "xhigh"]},
             "input": ["text", "image"],
             "output": ["text"]
           }
