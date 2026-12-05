@@ -18,7 +18,8 @@ if [[ -z "${HOST:-}" ]]; then
 else
   HOST="$HOST"
 fi
-CTX_SIZE="${CTX_SIZE:-262144}"
+CTX_SIZE="${CTX_SIZE:-}"
+CTX_PER_SLOT="${CTX_PER_SLOT:-400000}"
 UBATCH_SIZE="${UBATCH_SIZE:-256}"
 PARALLEL="${PARALLEL:-1}"
 QUANT="${QUANT:-Q4_K_M}"
@@ -68,7 +69,8 @@ Environment yang bisa diubah:
   HOST=127.0.0.1         bind lokal; gunakan 0.0.0.0 untuk URL publik RunPod
   PUBLIC_HTTP=1          default: bind 0.0.0.0; port HTTP harus diekspos
   PUBLIC_HTTP=0          bind ke 127.0.0.1 untuk SSH tunnel saja
-  CTX_SIZE=262144        default 256k; model Qwen4 mendukung hingga 1M
+  CTX_PER_SLOT=400000    context default untuk setiap slot inference
+  CTX_SIZE=...           total pool opsional; jika diisi, mengesampingkan CTX_PER_SLOT
   UBATCH_SIZE=256        micro-batch untuk menahan pemakaian VRAM konteks panjang
   PARALLEL=1             jumlah request inference yang diproses bersamaan
   LLAMA_VERSION=b12973   rilis llama.cpp dengan dukungan Qwen4
@@ -252,7 +254,7 @@ server_command() {
 }
 
 start_server() {
-  [[ "$PARALLEL" =~ ^[1-9][0-9]*$ ]] || fail "PARALLEL harus berupa bilangan bulat positif (nilai: $PARALLEL)."
+  resolve_context_settings
   [[ -x "$SERVER_BIN" ]] || fail "llama-server belum dibuat. Jalankan setup terlebih dahulu."
   [[ -s "$MODEL_DIR/$MODEL_FILE" ]] || fail "Model tidak ditemukan: $MODEL_DIR/$MODEL_FILE. Jalankan setup terlebih dahulu."
   if [[ -n "$HF_MMPROJ_FILE" ]]; then
@@ -280,7 +282,7 @@ start_server() {
   fi
   rm -f "$PID_FILE"
 
-  echo "Menjalankan llama-server pada $HOST:$PORT (konteks $CTX_SIZE, micro-batch $UBATCH_SIZE) ..."
+  echo "Menjalankan llama-server pada $HOST:$PORT (context pool $CTX_SIZE; sekitar $((CTX_SIZE / PARALLEL)) token per slot; micro-batch $UBATCH_SIZE) ..."
   local -a server_args=(
     --model "$MODEL_DIR/$MODEL_FILE"
     --jinja
@@ -327,6 +329,15 @@ start_server() {
 
   tail -n 80 "$LOG_FILE" >&2 || true
   fail "Server belum siap setelah ${READY_TIMEOUT}s. Periksa log atau kurangi CTX_SIZE/QUANT."
+}
+
+resolve_context_settings() {
+  [[ "$PARALLEL" =~ ^[1-9][0-9]*$ ]] || fail "PARALLEL harus berupa bilangan bulat positif (nilai: $PARALLEL)."
+  [[ "$CTX_PER_SLOT" =~ ^[1-9][0-9]*$ ]] || fail "CTX_PER_SLOT harus berupa bilangan bulat positif (nilai: $CTX_PER_SLOT)."
+  if [[ -z "$CTX_SIZE" ]]; then
+    CTX_SIZE=$((CTX_PER_SLOT * PARALLEL))
+  fi
+  [[ "$CTX_SIZE" =~ ^[1-9][0-9]*$ ]] || fail "CTX_SIZE harus berupa bilangan bulat positif (nilai: $CTX_SIZE)."
 }
 
 stop_server() {

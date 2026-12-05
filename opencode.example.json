@@ -15,7 +15,7 @@
           "name": "Qwen4-35B-A3B GGUF",
           "modelID": "qwen4-35b-a3b",
           "settings": {"reasoningEffort": "xhigh"},
-          "limit": {"context": 262144, "output": 8192},
+          "limit": {"context": 400000, "output": 8192},
           "capabilities": {
             "tools": true,
             "reasoning": {"supported": true, "effort": ["off", "low", "high", "xhigh"]},
