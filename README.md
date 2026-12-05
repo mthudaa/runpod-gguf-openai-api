@@ -119,6 +119,18 @@ Copy `opencode.example.json` into your OpenCode config. Replace `<POD_ID>` and s
 
 Qwen4 accepts reasoning effort `off`, `low`, `high`, or `xhigh`; the example defaults to `xhigh`. Other models may differ.
 
+### Multiple simultaneous users
+
+`PARALLEL` sets the number of inference slots; the default is `1`. The configured context pool is shared across slots, so with `CTX_SIZE=262144`, three slots get about 87K tokens each and five slots about 52K each. For a starting point of roughly 64K context per user, use three slots with `CTX_SIZE=196608`; for five users, use `CTX_SIZE=327680`:
+
+```bash
+PARALLEL=3 CTX_SIZE=196608 /workspace/setup_runpod_gguf.sh setup
+# or, for five simultaneous requests:
+PARALLEL=5 CTX_SIZE=327680 /workspace/setup_runpod_gguf.sh setup
+```
+
+These are starting settings, not a VRAM guarantee. More slots share GPU compute and KV-cache memory, so generation can slow down or fail if memory runs out. Begin with three slots, monitor Pod VRAM and server logs under concurrent requests, then try five. Set OpenCode's `limit.context` to the per-slot context (about 65536 for these examples). Keep using `PARALLEL` and `CTX_SIZE` when running `start` so the server restarts with the same settings.
+
 ## Server commands and options
 
 ```bash
@@ -190,6 +202,18 @@ Dengan `PUBLIC_HTTP=1` (default), ekspos port `8000/http`; format URL `https://<
 Untuk akses privat, jalankan server dengan `PUBLIC_HTTP=0`, buat SSH tunnel dari PC, lalu gunakan `http://127.0.0.1:18000/v1` selama koneksi SSH aktif. Proxy publik dapat diakses dari internet, jadi jaga API key dan hentikan Pod saat tidak dipakai.
 
 Salin `opencode.example.json` ke konfigurasi OpenCode, ganti `<POD_ID>`, dan set environment variable `LLAMA_API_KEY`. Jika mengganti `MODEL_ALIAS`, samakan `modelID` dan model selection. Qwen4 menerima reasoning `off`, `low`, `high`, atau `xhigh`; default contoh adalah `xhigh`.
+
+### Beberapa pengguna bersamaan
+
+`PARALLEL` menentukan jumlah slot inference; default-nya `1`. Context yang dikonfigurasi dibagi ke semua slot. Dengan `CTX_SIZE=262144`, tiga slot mendapat sekitar 87K token per slot dan lima slot sekitar 52K. Untuk mulai dengan context sekitar 64K per pengguna, gunakan tiga slot dengan `CTX_SIZE=196608`, atau lima slot dengan `CTX_SIZE=327680`:
+
+```bash
+PARALLEL=3 CTX_SIZE=196608 /workspace/setup_runpod_gguf.sh setup
+# atau untuk lima request bersamaan:
+PARALLEL=5 CTX_SIZE=327680 /workspace/setup_runpod_gguf.sh setup
+```
+
+Ini nilai awal; kapasitas VRAM tidak dijamin. Slot tambahan berbagi komputasi GPU dan memori KV-cache. Mulai dengan tiga slot, pantau VRAM Pod dan log saat ada request bersamaan, lalu coba lima. Atur `limit.context` OpenCode sesuai context per slot (sekitar 65536 token pada contoh ini). Saat menjalankan `start`, berikan lagi `PARALLEL` dan `CTX_SIZE` agar server memakai konfigurasi yang sama.
 
 Perintah server: `status`, `stop`, dan `start`. Saat `start` untuk model non-default, isi kembali environment variable model yang digunakan saat setup. Jalankan `--help` untuk daftar dan default parameter.
 

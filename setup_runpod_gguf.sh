@@ -20,6 +20,7 @@ else
 fi
 CTX_SIZE="${CTX_SIZE:-262144}"
 UBATCH_SIZE="${UBATCH_SIZE:-256}"
+PARALLEL="${PARALLEL:-1}"
 QUANT="${QUANT:-Q4_K_M}"
 READY_TIMEOUT="${READY_TIMEOUT:-600}"
 API_KEY_FILE="${API_KEY_FILE:-$WORKSPACE/llama-api-key}"
@@ -69,6 +70,7 @@ Environment yang bisa diubah:
   PUBLIC_HTTP=0          bind ke 127.0.0.1 untuk SSH tunnel saja
   CTX_SIZE=262144        default 256k; model Qwen4 mendukung hingga 1M
   UBATCH_SIZE=256        micro-batch untuk menahan pemakaian VRAM konteks panjang
+  PARALLEL=1             jumlah request inference yang diproses bersamaan
   LLAMA_VERSION=b12973   rilis llama.cpp dengan dukungan Qwen4
 
 Skrip ini menggunakan llama.cpp dan hanya menerima model dalam format GGUF.
@@ -250,6 +252,7 @@ server_command() {
 }
 
 start_server() {
+  [[ "$PARALLEL" =~ ^[1-9][0-9]*$ ]] || fail "PARALLEL harus berupa bilangan bulat positif (nilai: $PARALLEL)."
   [[ -x "$SERVER_BIN" ]] || fail "llama-server belum dibuat. Jalankan setup terlebih dahulu."
   [[ -s "$MODEL_DIR/$MODEL_FILE" ]] || fail "Model tidak ditemukan: $MODEL_DIR/$MODEL_FILE. Jalankan setup terlebih dahulu."
   if [[ -n "$HF_MMPROJ_FILE" ]]; then
@@ -264,7 +267,7 @@ start_server() {
     local current_command
     current_command="$(server_command "$old_pid")"
     if [[ "$current_command" == *"llama-server"* ]]; then
-      if [[ "$current_command" == *"$SERVER_BIN"* && "$current_command" == *"$MODEL_DIR/$MODEL_FILE"* && "$current_command" == *"--alias $MODEL_ALIAS"* && "$current_command" == *"--host $HOST"* && "$current_command" == *"--port $PORT"* && "$current_command" == *"--ctx-size $CTX_SIZE"* && "$current_command" == *"--ubatch-size $UBATCH_SIZE"* && ( -z "$HF_MMPROJ_FILE" || "$current_command" == *"--mmproj $MODEL_DIR/$HF_MMPROJ_FILE"* ) ]]; then
+      if [[ "$current_command" == *"$SERVER_BIN"* && "$current_command" == *"$MODEL_DIR/$MODEL_FILE"* && "$current_command" == *"--alias $MODEL_ALIAS"* && "$current_command" == *"--host $HOST"* && "$current_command" == *"--port $PORT"* && "$current_command" == *"--ctx-size $CTX_SIZE"* && "$current_command" == *"--ubatch-size $UBATCH_SIZE"* && "$current_command" == *"--parallel $PARALLEL"* && ( -z "$HF_MMPROJ_FILE" || "$current_command" == *"--mmproj $MODEL_DIR/$HF_MMPROJ_FILE"* ) ]]; then
         echo "llama-server sudah berjalan (PID $old_pid). Log: $LOG_FILE"
         return
       fi
@@ -287,7 +290,7 @@ start_server() {
     --ctx-size "$CTX_SIZE"
     --ubatch-size "$UBATCH_SIZE"
     --n-gpu-layers 99
-    --parallel 1
+    --parallel "$PARALLEL"
     --flash-attn on
     --no-webui
     --api-key-file "$API_KEY_FILE"
