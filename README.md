@@ -30,7 +30,7 @@ chmod +x /workspace/setup_runpod_gguf.sh
 
 Defaults: Qwen4-35B-A3B Q4_K_M, its Q8_0 multimodal projector, 400000 tokens per inference slot, and API port 8000. The total context pool is calculated as `CTX_PER_SLOT × PARALLEL`. By default, model layers and the KV cache use VRAM; set `KV_OFFLOAD=0` to place the KV cache in system RAM, and set `GPU_LAYERS` to control how many model layers are placed in VRAM. CPU/RAM offloading can reduce VRAM use but may slow inference. `CTX_SIZE` can still be set to override the total pool directly.
 
-Each user gets their own random API key when they run setup; it is stored inside their Pod at `/workspace/llama-api-key` with restrictive permissions. The key is not printed during setup. To retrieve it, open the Pod's **Web terminal** in RunPod and run:
+Setup creates one random API key by default. Set `API_KEY_COUNT=3` to ensure three unique keys are present in `/workspace/llama-api-key`; each non-comment line is a separate key accepted by the same API URL. The file has restrictive permissions, and keys are not printed during setup. To retrieve them, open the Pod's **Web terminal** in RunPod and run:
 
 ```bash
 cat /workspace/llama-api-key
@@ -42,7 +42,7 @@ Alternatively, from your PC, use the SSH host and port shown under **Connect →
 ssh -i ~/.ssh/id_ed25519 -p <SSH_PORT> root@<SSH_HOST> 'cat /workspace/llama-api-key'
 ```
 
-Copy the resulting value into the client as its API key, or export it in the shell that starts the client with `export LLAMA_API_KEY="<paste-key-here>"`. Never put the key in a URL, share it, or commit it. Restarting the server keeps the existing key as long as the file remains on the Pod's workspace volume.
+Give a different line to each user as that client's API key, or set it in the shell that starts the client with `export LLAMA_API_KEY="<paste-key-here>"`. Never put a key in a URL or commit it. If adding keys to an already running server, restart the server so it loads the updated file. Restarting otherwise keeps the keys as long as the file remains on the Pod's workspace volume.
 
 ## Use another Hugging Face GGUF
 
@@ -139,7 +139,7 @@ The 400K setting is per slot, not a promise that every Pod can serve it. `KV_OFF
 /workspace/setup_runpod_gguf.sh start
 ```
 
-When restarting a non-default model, provide the same model environment variables used during setup. Important variables include `HF_REPO`, `HF_MODEL_FILE`, `HF_EXTRA_FILES`, `HF_MMPROJ_FILE`, `HF_REVISION`, `MODEL_ALIAS`, `QUANT`, `CTX_PER_SLOT`, `CTX_SIZE`, `PARALLEL`, `GPU_LAYERS`, `KV_OFFLOAD`, `UBATCH_SIZE`, `PORT`, `HOST`, `PUBLIC_HTTP`, `WORKSPACE`, and `LLAMA_VERSION`. Run `--help` for defaults.
+When restarting a non-default model, provide the same model environment variables used during setup. Important variables include `HF_REPO`, `HF_MODEL_FILE`, `HF_EXTRA_FILES`, `HF_MMPROJ_FILE`, `HF_REVISION`, `MODEL_ALIAS`, `QUANT`, `CTX_PER_SLOT`, `CTX_SIZE`, `PARALLEL`, `GPU_LAYERS`, `KV_OFFLOAD`, `API_KEY_COUNT`, `UBATCH_SIZE`, `PORT`, `HOST`, `PUBLIC_HTTP`, `WORKSPACE`, and `LLAMA_VERSION`. Run `--help` for defaults.
 
 ## License and model terms
 
@@ -177,7 +177,7 @@ chmod +x /workspace/setup_runpod_gguf.sh
 
 Default-nya Qwen4-35B-A3B Q4_K_M beserta projector multimodal Q8_0, context 400000 token untuk setiap slot inference, dan API port 8000. Total context pool dihitung dari `CTX_PER_SLOT × PARALLEL`. Default-nya layer model dan KV cache memakai VRAM; set `KV_OFFLOAD=0` untuk menaruh KV cache di RAM sistem, dan atur `GPU_LAYERS` untuk menentukan jumlah layer model di VRAM. Offload ke CPU/RAM dapat mengurangi pemakaian VRAM, tetapi bisa memperlambat inference. `CTX_SIZE` tetap bisa dipakai untuk mengatur total pool secara langsung.
 
-Setiap pengguna mendapat API key acak miliknya sendiri saat menjalankan setup. Key disimpan di Pod pada `/workspace/llama-api-key` dengan izin terbatas dan tidak dicetak. Untuk mengambilnya, buka **Web terminal** Pod di RunPod lalu jalankan:
+Setup membuat satu API key acak secara default. Set `API_KEY_COUNT=3` untuk memastikan ada tiga key unik di `/workspace/llama-api-key`; setiap baris selain komentar adalah key terpisah yang diterima oleh URL API yang sama. File memiliki izin terbatas dan key tidak dicetak saat setup. Untuk mengambilnya, buka **Web terminal** Pod di RunPod lalu jalankan:
 
 ```bash
 cat /workspace/llama-api-key
@@ -189,7 +189,7 @@ Atau dari PC, gunakan host dan port pada **Connect → SSH over exposed TCP**:
 ssh -i ~/.ssh/id_ed25519 -p <SSH_PORT> root@<SSH_HOST> 'cat /workspace/llama-api-key'
 ```
 
-Masukkan nilai yang muncul ke client sebagai API key, atau set `LLAMA_API_KEY` di terminal tempat client dijalankan. Jangan taruh key di URL, bagikan, atau commit. Restart server mempertahankan key selama file masih ada di workspace Pod.
+Berikan baris yang berbeda kepada tiap pengguna sebagai API key client-nya, atau set nilainya ke `LLAMA_API_KEY` di terminal tempat client dijalankan. Jangan taruh key di URL atau commit. Jika menambahkan key ketika server sedang aktif, restart server agar memuat file terbaru. Restart server mempertahankan key selama file masih ada di workspace Pod.
 
 ## Mengganti model
 

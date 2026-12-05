@@ -27,6 +27,7 @@ KV_OFFLOAD="${KV_OFFLOAD:-1}"
 QUANT="${QUANT:-Q4_K_M}"
 READY_TIMEOUT="${READY_TIMEOUT:-600}"
 API_KEY_FILE="${API_KEY_FILE:-$WORKSPACE/llama-api-key}"
+API_KEY_COUNT="${API_KEY_COUNT:-1}"
 LOG_FILE="${LOG_FILE:-$WORKSPACE/llama-server.log}"
 PID_FILE="${PID_FILE:-$WORKSPACE/llama-server.pid}"
 HF_CLI_BIN_DIR="$WORKSPACE/.hf-cli-bin"
@@ -77,6 +78,7 @@ Environment yang bisa diubah:
   PARALLEL=1             jumlah request inference yang diproses bersamaan
   GPU_LAYERS=99          jumlah layer di VRAM; gunakan 'auto' atau angka lebih kecil
   KV_OFFLOAD=1           1=KV cache di VRAM (default); 0=KV cache di RAM sistem
+  API_KEY_COUNT=1        jumlah minimum API key unik di API_KEY_FILE
   LLAMA_VERSION=b12973   rilis llama.cpp dengan dukungan Qwen4
 
 Skrip ini menggunakan llama.cpp dan hanya menerima model dalam format GGUF.
@@ -239,11 +241,27 @@ build_llama_cpp() {
 
 ensure_api_key() {
   mkdir -p "$(dirname "$API_KEY_FILE")"
-  if [[ ! -s "$API_KEY_FILE" ]]; then
-    require_command python3
-    umask 077
-    python3 -c 'import secrets; print(secrets.token_hex(32))' > "$API_KEY_FILE"
-  fi
+  [[ "$API_KEY_COUNT" =~ ^[1-9][0-9]*$ ]] || fail "API_KEY_COUNT harus berupa bilangan bulat positif (nilai: $API_KEY_COUNT)."
+  require_command python3
+  umask 077
+  python3 - "$API_KEY_FILE" "$API_KEY_COUNT" <<'PY'
+import secrets
+import sys
+from pathlib import Path
+
+key_file = Path(sys.argv[1])
+target_count = int(sys.argv[2])
+existing_lines = key_file.read_text().splitlines() if key_file.exists() else []
+existing_keys = [line.strip() for line in existing_lines if line.strip() and not line.lstrip().startswith("#")]
+missing_count = max(0, target_count - len(existing_keys))
+if missing_count:
+    needs_newline = key_file.exists() and key_file.stat().st_size > 0 and not key_file.read_bytes().endswith(b"\n")
+    with key_file.open("a", encoding="utf-8") as output:
+        if needs_newline:
+            output.write("\n")
+        for _ in range(missing_count):
+            output.write(secrets.token_hex(32) + "\n")
+PY
   chmod 600 "$API_KEY_FILE"
 }
 
