@@ -22,6 +22,8 @@ CTX_SIZE="${CTX_SIZE:-}"
 CTX_PER_SLOT="${CTX_PER_SLOT:-400000}"
 UBATCH_SIZE="${UBATCH_SIZE:-256}"
 PARALLEL="${PARALLEL:-1}"
+GPU_LAYERS="${GPU_LAYERS:-99}"
+KV_OFFLOAD="${KV_OFFLOAD:-1}"
 QUANT="${QUANT:-Q4_K_M}"
 READY_TIMEOUT="${READY_TIMEOUT:-600}"
 API_KEY_FILE="${API_KEY_FILE:-$WORKSPACE/llama-api-key}"
@@ -73,6 +75,8 @@ Environment yang bisa diubah:
   CTX_SIZE=...           total pool opsional; jika diisi, mengesampingkan CTX_PER_SLOT
   UBATCH_SIZE=256        micro-batch untuk menahan pemakaian VRAM konteks panjang
   PARALLEL=1             jumlah request inference yang diproses bersamaan
+  GPU_LAYERS=99          jumlah layer di VRAM; gunakan 'auto' atau angka lebih kecil
+  KV_OFFLOAD=1           1=KV cache di VRAM (default); 0=KV cache di RAM sistem
   LLAMA_VERSION=b12973   rilis llama.cpp dengan dukungan Qwen4
 
 Skrip ini menggunakan llama.cpp dan hanya menerima model dalam format GGUF.
@@ -255,6 +259,7 @@ server_command() {
 
 start_server() {
   resolve_context_settings
+  resolve_memory_settings
   [[ -x "$SERVER_BIN" ]] || fail "llama-server belum dibuat. Jalankan setup terlebih dahulu."
   [[ -s "$MODEL_DIR/$MODEL_FILE" ]] || fail "Model tidak ditemukan: $MODEL_DIR/$MODEL_FILE. Jalankan setup terlebih dahulu."
   if [[ -n "$HF_MMPROJ_FILE" ]]; then
@@ -267,9 +272,13 @@ start_server() {
   old_pid="$(server_pid || true)"
   if [[ -n "$old_pid" ]] && kill -0 "$old_pid" 2>/dev/null; then
     local current_command
+    local kv_offload_flag="--kv-offload"
+    if [[ "$KV_OFFLOAD" == "0" ]]; then
+      kv_offload_flag="--no-kv-offload"
+    fi
     current_command="$(server_command "$old_pid")"
     if [[ "$current_command" == *"llama-server"* ]]; then
-      if [[ "$current_command" == *"$SERVER_BIN"* && "$current_command" == *"$MODEL_DIR/$MODEL_FILE"* && "$current_command" == *"--alias $MODEL_ALIAS"* && "$current_command" == *"--host $HOST"* && "$current_command" == *"--port $PORT"* && "$current_command" == *"--ctx-size $CTX_SIZE"* && "$current_command" == *"--ubatch-size $UBATCH_SIZE"* && "$current_command" == *"--parallel $PARALLEL"* && ( -z "$HF_MMPROJ_FILE" || "$current_command" == *"--mmproj $MODEL_DIR/$HF_MMPROJ_FILE"* ) ]]; then
+      if [[ "$current_command" == *"$SERVER_BIN"* && "$current_command" == *"$MODEL_DIR/$MODEL_FILE"* && "$current_command" == *"--alias $MODEL_ALIAS"* && "$current_command" == *"--host $HOST"* && "$current_command" == *"--port $PORT"* && "$current_command" == *"--ctx-size $CTX_SIZE"* && "$current_command" == *"--ubatch-size $UBATCH_SIZE"* && "$current_command" == *"--n-gpu-layers $GPU_LAYERS"* && "$current_command" == *"--parallel $PARALLEL"* && " $current_command " == *" $kv_offload_flag "* && ( -z "$HF_MMPROJ_FILE" || "$current_command" == *"--mmproj $MODEL_DIR/$HF_MMPROJ_FILE"* ) ]]; then
         echo "llama-server sudah berjalan (PID $old_pid). Log: $LOG_FILE"
         return
       fi
@@ -282,7 +291,11 @@ start_server() {
   fi
   rm -f "$PID_FILE"
 
-  echo "Menjalankan llama-server pada $HOST:$PORT (context pool $CTX_SIZE; sekitar $((CTX_SIZE / PARALLEL)) token per slot; micro-batch $UBATCH_SIZE) ..."
+  local kv_cache_location="VRAM"
+  if [[ "$KV_OFFLOAD" == "0" ]]; then
+    kv_cache_location="RAM sistem"
+  fi
+  echo "Menjalankan llama-server pada $HOST:$PORT (context pool $CTX_SIZE; sekitar $((CTX_SIZE / PARALLEL)) token per slot; GPU layers $GPU_LAYERS; KV cache $kv_cache_location) ..."
   local -a server_args=(
     --model "$MODEL_DIR/$MODEL_FILE"
     --jinja
@@ -291,12 +304,17 @@ start_server() {
     --port "$PORT"
     --ctx-size "$CTX_SIZE"
     --ubatch-size "$UBATCH_SIZE"
-    --n-gpu-layers 99
+    --n-gpu-layers "$GPU_LAYERS"
     --parallel "$PARALLEL"
     --flash-attn on
     --no-webui
     --api-key-file "$API_KEY_FILE"
   )
+  if [[ "$KV_OFFLOAD" == "0" ]]; then
+    server_args+=(--no-kv-offload)
+  else
+    server_args+=(--kv-offload)
+  fi
   if [[ -n "$HF_MMPROJ_FILE" ]]; then
     server_args+=(--mmproj "$MODEL_DIR/$HF_MMPROJ_FILE")
   fi
@@ -338,6 +356,11 @@ resolve_context_settings() {
     CTX_SIZE=$((CTX_PER_SLOT * PARALLEL))
   fi
   [[ "$CTX_SIZE" =~ ^[1-9][0-9]*$ ]] || fail "CTX_SIZE harus berupa bilangan bulat positif (nilai: $CTX_SIZE)."
+}
+
+resolve_memory_settings() {
+  [[ "$KV_OFFLOAD" == "0" || "$KV_OFFLOAD" == "1" ]] || fail "KV_OFFLOAD harus 0 (RAM sistem) atau 1 (VRAM), nilai: $KV_OFFLOAD."
+  [[ "$GPU_LAYERS" =~ ^[0-9]+$ || "$GPU_LAYERS" == "auto" || "$GPU_LAYERS" == "all" ]] || fail "GPU_LAYERS harus berupa angka, auto, atau all (nilai: $GPU_LAYERS)."
 }
 
 stop_server() {

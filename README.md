@@ -28,7 +28,7 @@ chmod +x /workspace/setup_runpod_gguf.sh
 /workspace/setup_runpod_gguf.sh setup
 ```
 
-Defaults: Qwen4-35B-A3B Q4_K_M, its Q8_0 multimodal projector, 400000 tokens per inference slot, and API port 8000. The total context pool is calculated as `CTX_PER_SLOT × PARALLEL`. Actual memory use depends on context, concurrency, quantization, and GPU; reduce `CTX_PER_SLOT` if the Pod runs out of VRAM. `CTX_SIZE` can still be set to override the total pool directly.
+Defaults: Qwen4-35B-A3B Q4_K_M, its Q8_0 multimodal projector, 400000 tokens per inference slot, and API port 8000. The total context pool is calculated as `CTX_PER_SLOT × PARALLEL`. By default, model layers and the KV cache use VRAM; set `KV_OFFLOAD=0` to place the KV cache in system RAM, and set `GPU_LAYERS` to control how many model layers are placed in VRAM. CPU/RAM offloading can reduce VRAM use but may slow inference. `CTX_SIZE` can still be set to override the total pool directly.
 
 Each user gets their own random API key when they run setup; it is stored inside their Pod at `/workspace/llama-api-key` with restrictive permissions. The key is not printed during setup. To retrieve it, open the Pod's **Web terminal** in RunPod and run:
 
@@ -124,12 +124,12 @@ Qwen4 accepts reasoning effort `off`, `low`, `high`, or `xhigh`; the example def
 `CTX_PER_SLOT` sets the context for each inference slot; the default is `400000`. `PARALLEL` sets the number of simultaneous slots; the default is `1`. The script calculates the total pool by multiplying these values. For three simultaneous users at 400K each, the pool is 1.2M tokens; for five, it is 2M:
 
 ```bash
-PARALLEL=3 CTX_PER_SLOT=400000 /workspace/setup_runpod_gguf.sh setup
+KV_OFFLOAD=0 GPU_LAYERS=auto PARALLEL=3 CTX_PER_SLOT=400000 /workspace/setup_runpod_gguf.sh setup
 # or, for five simultaneous requests:
-PARALLEL=5 CTX_PER_SLOT=400000 /workspace/setup_runpod_gguf.sh setup
+KV_OFFLOAD=0 GPU_LAYERS=auto PARALLEL=5 CTX_PER_SLOT=400000 /workspace/setup_runpod_gguf.sh setup
 ```
 
-The 400K setting is per slot, not a promise that every GPU can serve it. A 1.2M–2M total pool can exceed the 48 GB VRAM on an A40 with this model, especially when several requests hold long prompts at once. Use a GPU with more memory or lower `CTX_PER_SLOT`/`PARALLEL` if the server fails to load or runs out of VRAM. Set OpenCode's `limit.context` to `400000` for each client. Reuse the same `PARALLEL` and `CTX_PER_SLOT` values when running `start`; an explicit `CTX_SIZE` overrides the calculated pool.
+The 400K setting is per slot, not a promise that every Pod can serve it. `KV_OFFLOAD=0` moves the KV cache to host RAM; `GPU_LAYERS=auto` lets llama.cpp choose a VRAM layer count. These settings can make a large context more feasible, but still use GPU scratch memory and host RAM, and may reduce speed. A 2M-token pool for five slots can exhaust the Pod's RAM as well. If startup fails, lower `CTX_PER_SLOT` or `PARALLEL`, or leave more model layers on the CPU by setting a smaller `GPU_LAYERS` value. Set OpenCode's `limit.context` to `400000` for each client. Reuse the same memory and concurrency variables when running `start`; an explicit `CTX_SIZE` overrides the calculated pool.
 
 ## Server commands and options
 
@@ -139,7 +139,7 @@ The 400K setting is per slot, not a promise that every GPU can serve it. A 1.2M�
 /workspace/setup_runpod_gguf.sh start
 ```
 
-When restarting a non-default model, provide the same model environment variables used during setup. Important variables include `HF_REPO`, `HF_MODEL_FILE`, `HF_EXTRA_FILES`, `HF_MMPROJ_FILE`, `HF_REVISION`, `MODEL_ALIAS`, `QUANT`, `CTX_PER_SLOT`, `CTX_SIZE`, `PARALLEL`, `UBATCH_SIZE`, `PORT`, `HOST`, `PUBLIC_HTTP`, `WORKSPACE`, and `LLAMA_VERSION`. Run `--help` for defaults.
+When restarting a non-default model, provide the same model environment variables used during setup. Important variables include `HF_REPO`, `HF_MODEL_FILE`, `HF_EXTRA_FILES`, `HF_MMPROJ_FILE`, `HF_REVISION`, `MODEL_ALIAS`, `QUANT`, `CTX_PER_SLOT`, `CTX_SIZE`, `PARALLEL`, `GPU_LAYERS`, `KV_OFFLOAD`, `UBATCH_SIZE`, `PORT`, `HOST`, `PUBLIC_HTTP`, `WORKSPACE`, and `LLAMA_VERSION`. Run `--help` for defaults.
 
 ## License and model terms
 
@@ -175,7 +175,7 @@ chmod +x /workspace/setup_runpod_gguf.sh
 /workspace/setup_runpod_gguf.sh setup
 ```
 
-Default-nya Qwen4-35B-A3B Q4_K_M beserta projector multimodal Q8_0, context 400000 token untuk setiap slot inference, dan API port 8000. Total context pool dihitung dari `CTX_PER_SLOT × PARALLEL`. Pemakaian sebenarnya bergantung pada context, concurrency, quantization, dan GPU; turunkan `CTX_PER_SLOT` bila VRAM tidak cukup. `CTX_SIZE` tetap bisa dipakai untuk mengatur total pool secara langsung.
+Default-nya Qwen4-35B-A3B Q4_K_M beserta projector multimodal Q8_0, context 400000 token untuk setiap slot inference, dan API port 8000. Total context pool dihitung dari `CTX_PER_SLOT × PARALLEL`. Default-nya layer model dan KV cache memakai VRAM; set `KV_OFFLOAD=0` untuk menaruh KV cache di RAM sistem, dan atur `GPU_LAYERS` untuk menentukan jumlah layer model di VRAM. Offload ke CPU/RAM dapat mengurangi pemakaian VRAM, tetapi bisa memperlambat inference. `CTX_SIZE` tetap bisa dipakai untuk mengatur total pool secara langsung.
 
 Setiap pengguna mendapat API key acak miliknya sendiri saat menjalankan setup. Key disimpan di Pod pada `/workspace/llama-api-key` dengan izin terbatas dan tidak dicetak. Untuk mengambilnya, buka **Web terminal** Pod di RunPod lalu jalankan:
 
@@ -208,12 +208,12 @@ Salin `opencode.example.json` ke konfigurasi OpenCode, ganti `<POD_ID>`, dan set
 `CTX_PER_SLOT` mengatur context setiap slot inference; default-nya `400000`. `PARALLEL` menentukan jumlah slot bersamaan; default-nya `1`. Skrip mengalikan keduanya untuk menghitung total context pool. Untuk tiga pengguna bersamaan dengan 400K token per pengguna, pool-nya 1,2 juta token; untuk lima pengguna, 2 juta:
 
 ```bash
-PARALLEL=3 CTX_PER_SLOT=400000 /workspace/setup_runpod_gguf.sh setup
+KV_OFFLOAD=0 GPU_LAYERS=auto PARALLEL=3 CTX_PER_SLOT=400000 /workspace/setup_runpod_gguf.sh setup
 # atau untuk lima request bersamaan:
-PARALLEL=5 CTX_PER_SLOT=400000 /workspace/setup_runpod_gguf.sh setup
+KV_OFFLOAD=0 GPU_LAYERS=auto PARALLEL=5 CTX_PER_SLOT=400000 /workspace/setup_runpod_gguf.sh setup
 ```
 
-Angka 400K berlaku per slot dan tidak menjamin semua GPU mampu menjalankannya. Pool 1,2–2 juta token dapat melebihi VRAM 48 GB A40 untuk model ini, terutama ketika beberapa request sedang memakai prompt panjang. Gunakan GPU dengan VRAM lebih besar atau turunkan `CTX_PER_SLOT`/`PARALLEL` jika server gagal dimuat atau kehabisan VRAM. Atur OpenCode `limit.context` menjadi `400000` di tiap client. Saat menjalankan `start`, berikan lagi nilai `PARALLEL` dan `CTX_PER_SLOT`; `CTX_SIZE` eksplisit akan mengesampingkan pool hasil perkalian.
+Angka 400K berlaku per slot dan tidak menjamin semua Pod mampu menjalankannya. `KV_OFFLOAD=0` menaruh KV cache di RAM sistem; `GPU_LAYERS=auto` membiarkan llama.cpp memilih jumlah layer di VRAM. Pengaturan ini dapat membantu context panjang, tetapi tetap membutuhkan memori kerja GPU dan RAM sistem, serta bisa memperlambat inference. Pool 2 juta token untuk lima slot dapat menghabiskan RAM Pod. Jika startup gagal, turunkan `CTX_PER_SLOT` atau `PARALLEL`, atau kurangi nilai `GPU_LAYERS` agar lebih banyak layer model berada di CPU. Atur OpenCode `limit.context` menjadi `400000` di tiap client. Saat menjalankan `start`, berikan lagi nilai konfigurasi memori dan concurrency; `CTX_SIZE` eksplisit akan mengesampingkan pool hasil perkalian.
 
 Perintah server: `status`, `stop`, dan `start`. Saat `start` untuk model non-default, isi kembali environment variable model yang digunakan saat setup. Jalankan `--help` untuk daftar dan default parameter.
 
